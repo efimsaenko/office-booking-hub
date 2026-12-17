@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: office-booking-hub-demo
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run setup && npm run build
+    startCommand: node node_modules/next/dist/bin/next start -H 0.0.0.0 -p $PORT
+    healthCheckPath: /login
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: HUB_AUTH_MODE
+        value: demo
+      - key: DATABASE_URL
+        value: file:./data/hub.db
