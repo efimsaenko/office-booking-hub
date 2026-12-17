@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Office Booking Hub · Учебный офис</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f3ef;color:#172e38;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:clamp(16px,4vw,48px)}
+header,.toolbar,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(28px,5vw,46px);letter-spacing:-.05em;line-height:1.1;margin:14px 0}
+h2{font-size:21px;margin:0 0 16px}
+small{font-weight:700;color:#116456;letter-spacing:.08em}
+button,select{font:inherit;cursor:pointer;background:white;border:1px solid #bac9c6;border-radius:10px;padding:10px 14px;color:inherit}
+button:focus-visible,select:focus-visible{outline:3px solid #c76519;outline-offset:3px}
+button:disabled{cursor:default;color:#536168;background:#ecefeb}
+button:enabled:hover{border-color:#08725a;box-shadow:0 0 0 1px #08725a}
+.toolbar{padding:18px 0}
+label{display:grid;font-size:14px;gap:5px;font-weight:600}
+.grid{display:grid;grid-template-columns:1.45fr 1fr;gap:18px}
+section{padding:22px;border:1px solid #d5dad6;background:white;border-radius:22px}
+#map{display:grid;grid-template-columns:1fr 1fr;gap:12px;background:#f3f5f2;padding:16px;border:2px solid #c2cec9;border-radius:14px}
+#map button{min-height:86px;padding:8px;font-size:14px}
+#map strong{display:block;font-size:18px}
+#map .room{border-radius:4px;min-height:104px}
+.mine,.join{background:#086554;color:white;border-color:#086554}
+#status{background:#193946;color:white;border-radius:12px;padding:16px 18px;min-height:58px}
+article{border-top:1px solid #e3e7e5;padding:18px 0}
+article p,footer{font-size:14px;color:#49636b}
+footer{padding:12px 0}
+@media(max-width:740px){.grid{grid-template-columns:1fr}section{padding:16px}.toolbar{align-items:flex-end}}
+</style>
+<main>
+<header><small>OFFICE BOOKING HUB　 /　 ДЕМО</small><button id="reset">Сбросить</button></header>
+<h1>Рабочий день в офисе</h1>
+<div class="toolbar">
+<label>Учебный профиль<select id="user"><option value="1">Участник 1</option><option value="2">Участник 2</option></select></label>
+<label>Время для столов и комнат<select id="time"><option value="10">10:00 — 11:00</option><option value="11">11:00 — 12:00</option></select></label>
+</div>
+<div class="grid">
+<section><h2>Столы и переговорные</h2><div id="map"></div></section>
+<section><h2>Групповые занятия</h2><div id="groups"></div></section>
+</div>
+<p id="status" role="status">Выберите стол или запишитесь на практикум. Затем смените профиль.</p>
+<footer>Вымышленная планировка и условное время. Оба участника используют одну вкладку. Данные не сохраняются после обновления страницы.</footer>
+</main>
+<script src="booking.js"></script>
+<script>
+const el = id => document.getElementById(id);
+let demo = createDemo();
+const messages = {
+  saved:"Готово. Запись видна в вашем профиле.",
+  cancelled:"Запись отменена. Место снова доступно.",
+  closed:"До начала шесть часов или меньше. Обратитесь к координатору.",
+  busy:"Этот интервал уже занят.", full:"Свободных мест нет."
+};
+function render(message) {
+  const user = Number(el("user").value);
+  const hour = Number(el("time").value);
+  const state = demo.snapshot(user, hour);
+  el("map").replaceChildren();
+  el("groups").replaceChildren();
+  function update(result, id) {
+    render(result.startsWith("desk:") ? "У вас уже есть стол " + result.slice(5) + " на это время." : messages[result] || "Проверьте выбранное действие.");
+    if (!el(id).disabled) el(id).focus();
+    else el("user").focus();
+  }
+  state.spaces.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.id = "space" + i;
+    const label = document.createElement("strong");
+    label.textContent = i < 4 ? "Стол " + s.name : "«" + s.name + "»";
+    b.append(label, s.mine ? "Ваша бронь · снять" : s.busy ? "Занято" : "Забронировать");
+    b.classList.toggle("room", i >= 4);
+    b.classList.toggle("mine", s.mine);
+    b.disabled = s.busy && !s.mine;
+    b.onclick = () => update(s.mine ? demo.cancel(user,s.name,hour) : demo.reserve(user,s.name,hour,hour+1), b.id);
+    el("map").append(b);
+  });
+  state.groups.forEach((g, i) => {
+    const card = document.createElement("article");
+    const title = document.createElement("strong");
+    title.textContent = g.title;
+    const info = document.createElement("p");
+    info.textContent = "До начала " + g.hours + " ч · Свободно " + g.free;
+    const b = document.createElement("button");
+    b.id = "group" + i;
+    b.className = "join";
+    b.textContent = g.mine ? "Отменить запись" : g.free ? "Записаться" : "Мест нет";
+    b.disabled = !g.mine && !g.free;
+    b.onclick = () => update(demo.signup(user,i,!g.mine), b.id);
+    card.append(title,info,b);
+    el("groups").append(card);
+  });
+  if (message) el("status").textContent = message;
+}
+el("time").onchange = () => render("Расписание обновлено.");
+el("user").onchange = () => render("Профиль изменён. Проверьте доступность мест.");
+el("reset").onclick = () => {
+  demo = createDemo();
+  el("user").value = "1";
+  el("time").value = "10";
+  render("Исходное состояние восстановлено.");
+};
+render();
+</script>
+</html>
