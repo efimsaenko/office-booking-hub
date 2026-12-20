@@ -1,4 +1,4 @@
-import { permissions } from "@/domain/access";
+import { leadsTeam, teamDesk } from "@/domain/team-shifts";
 import { TeamShift } from "@/features/office/team-shift";
 import { requestTime } from "@/server/request-time";
 import type { Metadata } from "next";
@@ -47,6 +47,7 @@ export default async function DesksPage({ searchParams }: PageProps<"/desks">) {
   const requestedOffice = office.offices.find((o) => o.id === params.office);
   const officeId = requestedDesk?.officeId ?? requestedOffice?.id ?? scope.activeOfficeId;
   const desks = office.desks.filter((d) => d.officeId === officeId && d.isActive);
+  const team = office.departments.find(d => leadsTeam(user, d));
   const city = office.offices.find((o) => o.id === officeId)?.city ?? "";
   const deskParam = typeof params.desk === "string" && desks.some((d) => d.id === params.desk) ? params.desk : null;
 
@@ -63,7 +64,10 @@ export default async function DesksPage({ searchParams }: PageProps<"/desks">) {
           </Button>
         }
       />
-      <TeamShift people={office.people.filter(p=>office.departments.some(d=>permissions(user).canAssign(d.headId) && d.id===p.departmentId) && p.id!==user.id).map(p=>({id:p.id,name:p.fullName}))} desks={desks.map(d=>({id:d.id,name:d.label+" · "+d.floorLevel+" этаж"}))} date={dateKey} key={officeId+dateKey}/>
+      {team && <TeamShift key={officeId} team={team.name} days={days} office={officeId}
+        people={office.people.filter(p => p.departmentId === team.id && p.id !== user.id).map(p => ({id:p.id,name:p.fullName}))}
+        desks={desks.filter(d => teamDesk(team,d)).map(d => ({id:d.id,name:d.label+" · "+d.floorLevel+" этаж"}))}
+        date={dateKey} bookings={bookings} />}
       <DeskBoard
         key={dateKey + officeId + deskParam + initial.from + initial.to}
         initial={initial}

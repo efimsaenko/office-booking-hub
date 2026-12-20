@@ -114,7 +114,7 @@ export type RoomKind = keyof typeof ROOM_KINDS;
 
 export const APP_ROLES = {
   employee: "Сотрудник",
-  manager: "Руководитель",
+  manager: "Глава подразделения",
   admin: "Офис-менеджер",
 } as const;
 

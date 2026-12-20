@@ -1,7 +1,7 @@
 import type { AppRole } from "./catalog";
 
 type Profile = { id: string; appRole: AppRole };
-export const roleNames = { employee: "Сотрудник", manager: "Руководитель", admin: "Офис-менеджер" };
+export const roleNames = { employee: "Сотрудник", manager: "Глава подразделения", admin: "Офис-менеджер" };
 export function permissions(user: Profile) {
   return {
     roomReport: user.appRole === "manager" || user.appRole === "admin",
