@@ -1,3 +1,4 @@
+import { OfficeHistory } from "@/features/office/office-history";
 import type { Metadata } from "next";
 import { Droplets, Wrench } from "lucide-react";
 import Link from "next/link";
@@ -31,6 +32,7 @@ export default async function OfficePage() {
         description={`${current.address}. Где принтеры и работают ли они прямо сейчас, как печатать и сканировать, кто поможет, если что-то сломалось.`}
       />
 
+      <OfficeHistory user={user} officeId={current.id} />
       <section aria-labelledby="printers-title" className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h2 id="printers-title" className="text-xl font-bold">Принтеры</h2>

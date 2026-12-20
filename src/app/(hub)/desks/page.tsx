@@ -1,3 +1,4 @@
+import { permissions } from "@/domain/access";
 import { TeamShift } from "@/features/office/team-shift";
 import { requestTime } from "@/server/request-time";
 import type { Metadata } from "next";
@@ -62,7 +63,7 @@ export default async function DesksPage({ searchParams }: PageProps<"/desks">) {
           </Button>
         }
       />
-      <TeamShift people={office.people.filter(p=>office.departments.some(d=>d.headId===user.id && d.id===p.departmentId) && p.id!==user.id).map(p=>({id:p.id,name:p.fullName}))} desks={desks.map(d=>({id:d.id,name:d.label+" · "+d.floorLevel+" этаж"}))} date={dateKey} key={officeId+dateKey}/>
+      <TeamShift people={office.people.filter(p=>office.departments.some(d=>permissions(user).canAssign(d.headId) && d.id===p.departmentId) && p.id!==user.id).map(p=>({id:p.id,name:p.fullName}))} desks={desks.map(d=>({id:d.id,name:d.label+" · "+d.floorLevel+" этаж"}))} date={dateKey} key={officeId+dateKey}/>
       <DeskBoard
         key={dateKey + officeId + deskParam + initial.from + initial.to}
         initial={initial}

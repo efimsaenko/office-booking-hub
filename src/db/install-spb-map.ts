@@ -7,7 +7,7 @@ import { desks, departments, employees, floors, offices, rooms, printers, bookin
 const firstNames = ["Алексей", "Андрей", "Антон", "Артём", "Борис", "Вадим", "Виктор", "Георгий", "Денис", "Евгений", "Иван", "Илья", "Кирилл", "Леонид", "Максим", "Михаил", "Никита", "Олег", "Павел", "Роман", "Семён", "Станислав", "Фёдор", "Юрий"];
 const lastNames = ["Абрамов", "Белов", "Власов", "Громов", "Демидов", "Ершов", "Жданов", "Зимин", "Исаев", "Калинин", "Ларин", "Миронов", "Новиков", "Осипов", "Панов", "Рыбаков", "Семёнов", "Титов", "Фомин", "Чернов"];
 
-export async function installSpbMap() {
+export async function installSpbMap(includeDemoHistory = false) {
   const columns = await db.all<{name: string}>(sql`PRAGMA table_info(desk_bookings)`);
   if (!columns.some(c => c.name === "start_min")) await db.run(sql`ALTER TABLE desk_bookings ADD COLUMN start_min INTEGER NOT NULL DEFAULT 480`);
   if (!columns.some(c => c.name === "end_min")) await db.run(sql`ALTER TABLE desk_bookings ADD COLUMN end_min INTEGER NOT NULL DEFAULT 1260`);
@@ -99,11 +99,11 @@ export async function installSpbMap() {
     await tx.insert(printers).values(spbPrintZone).onConflictDoNothing();
     const now = Date.now();
     const today = todayKey(now);
-    for (let day = 0; day < 8; day++) {
+    for (let day = includeDemoHistory ? -14 : 0; day < 8; day++) {
       const date = addDaysKey(today, day);
       if (weekdayOf(date) > 5) continue;
       for (const [i, room] of SPB_ROOMS.entries()) {
-        const startAt = atLocal(date, 600 + ((i + day) % 6) * 60);
+        const startAt = atLocal(date, 600 + ((i + day + 18) % 6) * 60);
         const id = "demo-spb-" + room.id + "-" + date;
         const organizerId = i >= 6 ? (i % 2 ? "e-demo14" : "spb-f8-analytics-1") : i % 2 ? "e-demo05" : "e-demo15";
         // Исправляем только автоматически созданные примеры старой версии.
@@ -122,7 +122,14 @@ export async function installSpbMap() {
           sql`${bookings.startAt} < ${startAt + 1800000} and ${bookings.endAt} > ${startAt}`)).limit(1);
         if (conflict.length) continue;
         await tx.insert(bookings).values({ id, roomId: room.id, title: i % 2 ? "Планирование команды" : "Встреча с коллегами",
-          organizerId, typeId: "planning", startAt, endAt: startAt + 1800000, source: "seed", createdAt: now }).onConflictDoNothing();
+          organizerId, typeId: "planning", startAt, endAt: startAt + 1800000, source: "seed",
+          ...(day < 0 ? {
+            createdAt: startAt - 86400000,
+            requiresCheckin: true,
+            status: (i - day) % 9 === 0 ? "released" as const : "confirmed" as const,
+            checkedInAt: (i - day) % 9 === 0 ? null : startAt,
+          } : { createdAt: now }),
+        }).onConflictDoNothing();
         await tx.insert(bookingParticipants).values({ bookingId: id, employeeId: organizerId }).onConflictDoNothing();
       }
       if (!day) {

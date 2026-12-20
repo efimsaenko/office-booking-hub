@@ -1,3 +1,4 @@
+import { demoTarget } from "./demo-target";
 import {sql} from "drizzle-orm";
 import { installSpbMap } from "./install-spb-map";
 import { randomBytes } from "node:crypto";
@@ -54,6 +55,7 @@ async function clear() {
 }
 
 async function main() {
+  demoTarget();
   await db.run(sql`PRAGMA journal_mode=WAL`);
   const now = Date.now();
   const today = todayKey(now);
@@ -137,9 +139,9 @@ async function main() {
       id: "n-onboarding",
       employeeId: "e-demo22",
       kind: "invite",
-      title: "Вас пригласили на онбординг",
-      body: "Участник 06: «Онбординг: знакомство с данными и дашбордами» — переговорка «Волейбол», 4 этаж.",
-      href: "/my",
+      title: "Знакомство с офисом",
+      body: "Найдите переговорную на первом этаже и посмотрите маршрут от входа.",
+      href: "/map?focus=room:spb-1-meeting",
       createdAt: now - 2 * 3_600_000,
       readAt: null,
     },
@@ -147,15 +149,15 @@ async function main() {
       id: "n-planning",
       employeeId: "e-demo22",
       kind: "reminder",
-      title: "Планерка продукта — по вторникам в 11:00",
-      body: "Переговорка «Баскетбол», 4 этаж. Повестка: метрики сервиса, приоритеты бэклога.",
-      href: "/map?focus=room:basketball",
+      title: "Запланируйте встречу команды",
+      body: "Сравните свободные интервалы и выберите подходящую переговорную.",
+      href: "/rooms",
       createdAt: now - 30 * 60_000,
       readAt: null,
     },
   ]);
 
-  const spbMap = await installSpbMap();
+  const spbMap = await installSpbMap(true);
   const confirmed = generated.bookings.filter((b) => b.status === "confirmed").length;
   process.stdout.write(
     [

@@ -1,3 +1,4 @@
+import { permissions } from "@/domain/access";
 import { catalog } from "@/server/activity-catalog";
 import { activitySignups,employees } from "@/db/schema";
 import { isDateKey } from "@/domain/time";
@@ -10,9 +11,9 @@ import { addDaysKey, atLocal, formatTime, localDateKey, todayKey } from "@/domai
 import { getOfficeData } from "@/server/queries/office";
 import { getCurrentUser } from "@/server/session";
 
-export const dynamic = "force-dynamic";
+import { bookingReport } from "@/domain/booking-report";
 
-const STATUS_RU = { confirmed: "состоялась", cancelled: "отменена", released: "неявка, освобождена" } as const;
+export const dynamic = "force-dynamic";
 
 function csvCell(value: string | number): string {
   const text = String(value);
@@ -24,14 +25,14 @@ function csvCell(value: string | number): string {
 /** CSV действующих переговорок за период. Посещения доступны только офис-менеджеру. */
 export async function GET(request:Request) {
   const user = await getCurrentUser();
-  if (!user || user.appRole === "employee") return NextResponse.json({ error: "Нет доступа" }, { status: 403 });
+  if (!user || !permissions(user).roomReport) return NextResponse.json({ error: "Нет доступа" }, { status: 403 });
   const today = todayKey(Date.now());
   const params=new URL(request.url).searchParams;
   const from=params.get("from")??addDaysKey(today,-30),to=params.get("to")??today;
   if(!isDateKey(from)||!isDateKey(to)||from>to||to>addDaysKey(from,366))return new Response("Проверьте даты, максимум год",{status:400});
   const begin=atLocal(from,0),end=atLocal(addDaysKey(to,1),0);
   if(params.get("kind")==="activities"){
-    if(user.appRole!=="admin")return new Response("Нет доступа",{status:403});
+    if(!permissions(user).attendance)return new Response("Нет доступа",{status:403});
     const items=await catalog();
     const rows=await db.select({name:employees.fullName,id:activitySignups.activityId,start:activitySignups.startAt,attended:activitySignups.attended})
       .from(activitySignups).innerJoin(employees,eq(employees.id,activitySignups.employeeId)).where(and(gte(activitySignups.startAt,begin),lt(activitySignups.startAt,end))).orderBy(asc(activitySignups.startAt));
@@ -42,7 +43,8 @@ export async function GET(request:Request) {
     return new Response("\uFEFF"+["Дата;Время;Офис;Активность;Сотрудник;Запись;Посещение",...data].join("\r\n"),{headers:{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":"attachment; filename=activities-"+from+"-"+to+".csv","Cache-Control":"no-store"}});
   }
   const office = await getOfficeData();
-  const activeIds=office.rooms.filter(r=>r.isActive).map(r=>r.id);
+  const city = params.get("office");
+  const activeIds=office.rooms.filter(r=>r.isActive && (!city || r.officeId === city)).map(r=>r.id);
   const rows = await db
     .select()
     .from(bookings)
@@ -58,7 +60,7 @@ export async function GET(request:Request) {
   const person = new Map(office.people.map((p) => [p.id, p.fullName]));
   const dept = new Map(office.departments.map((d) => [d.id, d.shortName]));
 
-  const header = ["Дата", "Начало", "Конец", "Переговорка", "Встреча", "Тип", "Отдел", "Организатор", "Участников", "Статус"];
+  const header = ["Дата", "Начало", "Конец", "Переговорка", "Встреча", "Тип", "Отдел", "Организатор", "В списке", "Статус брони", "Подтверждение на месте"];
   const lines = rows.map((b) =>
     [
       localDateKey(b.startAt),
@@ -70,7 +72,7 @@ export async function GET(request:Request) {
       b.departmentId ? (dept.get(b.departmentId) ?? "") : "",
       person.get(b.organizerId) ?? "",
       countBy.get(b.id) ?? 1,
-      STATUS_RU[b.status],
+      ...bookingReport(b),
     ]
       .map(csvCell)
       .join(";"),

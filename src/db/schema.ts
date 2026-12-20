@@ -393,7 +393,7 @@ export const officeRequests = sqliteTable("office_requests", {
   start: integer("start"),
   end: integer("end"),
   createdAt: integer("created_at").notNull(),
-}, t => [uniqueIndex("unique_join_request").on(t.author, t.resource).where(sql`kind = 'join'`)]);
+}, t => [uniqueIndex("one_open_printer_ticket").on(t.resource).where(sql`kind = 'printer' AND status = 'open'`), uniqueIndex("unique_join_request").on(t.author, t.resource).where(sql`kind = 'join'`)]);
 
 export const activityTypes = sqliteTable("activity_types", {
   id: text("id").primaryKey(),

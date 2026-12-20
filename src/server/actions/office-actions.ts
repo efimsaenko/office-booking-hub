@@ -26,6 +26,9 @@ export async function reportPrinterIssueAction(raw: unknown): Promise<ActionResu
 
   const ownerId = issueOwnerRole(parsed.data.status) === "office" ? printer.officeOwnerId : printer.itOwnerId;
   const owner = office.people.find((p) => p.id === ownerId);
+  if (printer.ticket) {
+    return { ok:true, data:undefined, message: `Уже есть открытая заявка №${printer.ticket}. Статус в разделе «Об офисе».` };
+  }
   if (printer.status === parsed.data.status) {
     return { ok: true, data: undefined, message: `Уже известно — ${owner?.fullName ?? "ответственный"} в курсе` };
   }
@@ -33,9 +36,10 @@ export async function reportPrinterIssueAction(raw: unknown): Promise<ActionResu
   const now = Date.now();
   const label = PRINTER_STATUSES[parsed.data.status].label;
   const ticket = crypto.randomUUID();
-  await db.transaction(async (tx) => {
-    await tx.update(officeRequests).set({ status: "resolved" }).where(and(eq(officeRequests.kind, "printer"), eq(officeRequests.resource, printer.id), eq(officeRequests.status, "open")));
-    await tx.insert(officeRequests).values({ id: ticket, resource: printer.id, kind: "printer", author: user.id, owner: ownerId, detail: label, createdAt: now });
+  const created = await db.transaction(async (tx) => {
+
+    const [inserted] = await tx.insert(officeRequests).values({ id: ticket, resource: printer.id, kind: "printer", author: user.id, owner: ownerId, detail: label, createdAt: now }).onConflictDoNothing().returning({id:officeRequests.id});
+    if (!inserted) return false;
     await tx
       .update(printers)
       .set({ status: parsed.data.status, statusUpdatedAt: now, statusUpdatedBy: user.id })
@@ -53,8 +57,10 @@ export async function reportPrinterIssueAction(raw: unknown): Promise<ActionResu
         now,
       );
     }
+    return true;
   });
   revalidatePath("/", "layout");
+  if(!created) return {ok:true,data:undefined,message:"Заявка уже зарегистрирована. Откройте раздел «Об офисе»."};
   return { ok: true, data: undefined, message: `Заявка №${ticket.slice(0, 6)} создана. Передали ответственному: ${owner?.fullName ?? "офис-менеджер"}` };
 }
 
@@ -71,7 +77,8 @@ export async function resolvePrinterAction(raw: unknown): Promise<ActionResult> 
   if (!allowed) return { ok: false, error: "Отметить исправленным может офис-менеджер, IT или тот, кто сообщил о проблеме" };
 
   await db.transaction(async tx => {
-    await tx.update(officeRequests).set({ status: "resolved" }).where(and(eq(officeRequests.kind, "printer"), eq(officeRequests.resource, printer.id), eq(officeRequests.status, "open")));
+    const closed = await tx.update(officeRequests).set({ status: "resolved", end:Date.now() }).where(and(eq(officeRequests.kind, "printer"), eq(officeRequests.resource, printer.id), eq(officeRequests.status, "open"))).returning();
+    for (const t of closed) if (user.id !== t.author) await notify(tx,[t.author],{kind:"info",title:"Заявка №"+t.id.slice(0,6)+" закрыта",body:printer.name+" · принтер снова работает",href:"/office#tickets"},Date.now());
     await tx.update(printers)
     .set({ status: "ok", statusUpdatedAt: Date.now(), statusUpdatedBy: user.id })
     .where(eq(printers.id, printer.id));

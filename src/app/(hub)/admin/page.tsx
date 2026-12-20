@@ -1,4 +1,5 @@
 import { requestTime } from "@/server/request-time";
+import { Evidence } from "@/features/admin/evidence";
 import type { Metadata } from "next";
 import { Download, Lightbulb } from "lucide-react";
 import { redirect } from "next/navigation";
@@ -40,10 +41,10 @@ export default async function AdminPage() {
   const insights = [
     a.peak && `Пик загрузки — ${WEEKDAY_LONG[a.peak.weekday - 1]} в ${a.peak.hour}:00: занято ${pct(a.peak.ratio)} переговорок. В это время предлагайте фокус-комнаты и онлайн-формат.`,
     a.noShow.count > 0 &&
-      `${a.noShow.count} броней (${pct(a.noShow.rate)}) оказались неявками. Автоосвобождение вернуло коллегам ${formatDuration(Math.round(a.noShow.freedMin))} переговорочного времени.`,
+      `${a.noShow.count} броней (${pct(a.noShow.rate)}) освобождены без подтверждения. Автоосвобождение вернуло коллегам ${formatDuration(Math.round(a.noShow.freedMin))} переговорочного времени.`,
     ...a.oversized.slice(0, 2).map(
       (r) =>
-        `«${r.name}» на ${r.capacity} мест в среднем собирает ${r.avgAttendees.toFixed(1).replace(".", ",")} чел. Малым группам подойдут ${smallRooms.slice(0, 3).join(", ")} — большая комната освободится для общих встреч.`,
+        `«${r.name}» на ${r.capacity} мест в среднем бронируют на ${r.avgAttendees.toFixed(1).replace(".", ",")} чел. Малым группам подойдут ${smallRooms.slice(0, 3).join(", ")} — большая комната освободится для общих встреч.`,
     ),
     busiest && quietest && busiest.roomId !== quietest.roomId &&
       `Самая востребованная — «${busiest.name}» (${pct(busiest.utilization)}), самая свободная — «${quietest.name}» (${pct(quietest.utilization)}). Стоит проверить, удобно ли до неё добираться и хватает ли оборудования.`,
@@ -56,17 +57,19 @@ export default async function AdminPage() {
         description={`Данные за ${formatDayShort(atLocal(startKey, 12 * 60))} — ${formatDayShort(atLocal(endKey, 12 * 60))}, рабочие дни 08:00–21:00. Другой город — переключатель справа сверху.`}
         actions={
           <Button variant="outline" asChild>
-            <a href="/api/admin/export" download><Download /> Выгрузить CSV</a>
+            <a href={`/api/admin/export?from=${startKey}&to=${endKey}&office=${scope.activeOfficeId}`} download><Download /> Выгрузить CSV</a>
           </Button>
         }
       />
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Загрузка переговорок" value={pct(a.totals.utilization)} hint={`${formatDuration(Math.round(a.totals.bookedMin))} встреч за 2 недели`} />
-        <Kpi label="Встреч состоялось" value={String(a.totals.meetings)} hint={`отменено ${a.cancelled}`} />
-        <Kpi label="Неявки" value={pct(a.noShow.rate)} hint={`${a.noShow.count} броней освобождены автоматически`} tone="warn" />
-        <Kpi label="Заполненность мест" value={pct(a.totals.seatRatio)} hint="сколько мест в комнате реально занято" />
+        <Kpi label="Подтверждённые брони" value={String(a.totals.meetings)} hint={`отменено ${a.cancelled}`} />
+        <Kpi label="Автоосвобождение" value={pct(a.noShow.rate)} hint={`${a.noShow.count} броней освобождены автоматически`} tone="warn" />
+        <Kpi label="Плановая заполненность" value={pct(a.totals.seatRatio)} hint="по спискам участников, без проверки явки" />
       </section>
+
+      <Evidence roomIds={officeRooms.filter(r=>r.isActive).map(r=>r.id)} officeId={scope.activeOfficeId} from={startKey} to={endKey} />
 
       {insights.length > 0 && (
         <section className="rounded-[1.75rem] border border-brand/30 bg-brand-soft/40 p-5 sm:p-6">

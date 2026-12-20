@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from "drizzle-orm";
+import { asc, eq, inArray, count, gt } from "drizzle-orm";
 import { db } from "@/db/client";
 import { activitySignups as signups, employees } from "@/db/schema";
 import {catalog} from "@/server/activity-catalog";
@@ -14,6 +14,9 @@ export async function ActivityList({userId, office, now}: {userId?:string; offic
     .from(signups).innerJoin(employees,eq(employees.id,signups.employeeId))
     .where(userId ? eq(signups.employeeId,userId) : inArray(signups.startAt,slots.map(slot=>slot.start)))
     .orderBy(asc(signups.startAt),asc(employees.fullName));
+  const counts = userId ? await db.select({ id: signups.activityId, start: signups.startAt, n: count() })
+    .from(signups).where(gt(signups.startAt, now)).groupBy(signups.activityId, signups.startAt) : [];
+  const taken = new Map(counts.map(r => [r.id + ":" + r.start, r.n]));
   const when = (start:number)=>formatDayShort(start)+" · "+formatTime(start);
   return <section id="activities" className="scroll-mt-24 rounded-3xl border bg-card p-5">
     <h2 className="text-xl font-bold">{userId ? "Мои активности" : "Активности · участники на две недели"}</h2>
@@ -23,8 +26,8 @@ export async function ActivityList({userId, office, now}: {userId?:string; offic
       {[...rows.filter(r=>r.start>now),...rows.filter(r=>r.start<=now).reverse()].map(({id,start})=>{
         const item=allActivities.find(a=>a.id===id);
         return <div key={id+start} className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-          <div><strong>{item?.title ?? id} · {when(start)}</strong><p className="text-sm text-muted-foreground">{item?.office==="spb"?"СПб":"МСК"} · {item?.location}</p></div>
-          {start>now ? <ActivitySignup now={now} contact={item?.coordinator??"Офис-менеджер"} id={id} start={start} joined/> : <span className="text-sm text-muted-foreground">В истории</span>}
+          <div><strong>{item?.title ?? id} · {when(start)}</strong><p className="text-sm text-muted-foreground">{!item ? "Город не указан" : item.office==="spb"?"Санкт-Петербург":"Москва"} · {item?.location}</p></div>
+          {start>now ? <ActivitySignup now={now} contact={item?.coordinator??"Офис-менеджер"} id={id} start={start} joined capacity={item?.capacity} total={taken.get(id+":"+start)} /> : <span className="text-sm text-muted-foreground">В истории</span>}
         </div>;
       })}
     </> : <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

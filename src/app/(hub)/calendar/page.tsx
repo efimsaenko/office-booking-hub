@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { requestTime } from "@/server/request-time";
 import type { Metadata } from "next";
 import { eq } from "drizzle-orm";
@@ -42,9 +44,10 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
     <div className="mx-auto max-w-[1500px]">
       <PageHeader
         title="Календарь встреч"
-        description="Неделя целиком. Встречи синхронизируются с почтой и календарём: приглашения приходят письмом, встречи из Outlook попадают сюда."
+        description="Встречи на неделю. Для занятий откройте «Мои активности». Для переноса встреч используйте подписку или файл ICS."
         actions={
           <>
+            <Button asChild variant="outline"><Link href="/my#activities">Мои активности</Link></Button>
             <CalendarSyncDialog
               feedUrl={row?.token ? `${origin}/api/calendar/feed/${row.token}.ics` : `${origin}/calendar`}
               inboundUrl={`${origin}/api/integrations/calendar/inbound`}

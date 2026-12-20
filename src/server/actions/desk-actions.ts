@@ -1,5 +1,6 @@
 "use server";
 
+import { permissions } from "@/domain/access";
 import { and, eq, gt, lt, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -48,7 +49,7 @@ export async function bookDeskAction(raw: unknown): Promise<ActionResult<{ id: s
   const office = await getOfficeData();
   const recipient = parsed.data.employeeId ?? user.id;
   const person=office.people.find(p=>p.id===recipient);
-  if (!person || (recipient!==user.id && !office.departments.some(d=>d.id===person.departmentId && d.headId===user.id)))
+  if (!person || (recipient!==user.id && !office.departments.some(d=>d.id===person.departmentId && permissions(user).canAssign(d.headId))))
     return {ok:false,error:"Назначать смены можно только сотрудникам своей команды"};
   const desk = office.desks.find((d) => d.id === deskId && d.isActive);
   if (!desk) return { ok: false, error: "Место не найдено или закрыто" };
